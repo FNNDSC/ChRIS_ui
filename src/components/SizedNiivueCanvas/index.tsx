@@ -57,12 +57,11 @@ import styles from "./index.module.css";
  * the font `pt` size where `size=10` is about the same size as text size.
  */
 
-const SLICE_TYPE_MAP = {
-  [SliceType.Axial]: SLICE_TYPE.AXIAL,
-  [SliceType.Coronal]: SLICE_TYPE.CORONAL,
-  [SliceType.Sagittal]: SLICE_TYPE.SAGITTAL,
-  [SliceType.Multiplanar]: SLICE_TYPE.MULTIPLANAR,
-};
+const SLICE_TYPE_MAP = new Map<SliceType | undefined, number>([
+  [SliceType.Axial, SLICE_TYPE.AXIAL],
+  [SliceType.Coronal, SLICE_TYPE.CORONAL],
+  [SliceType.Sagittal, SLICE_TYPE.SAGITTAL],
+]);
 
 const _COLOR_MAP: { [key: string]: ColorMap } = {
   [DisplayColorMap.Freesurfer]: FreeSurferColorLUT,
@@ -131,7 +130,8 @@ export default (props: Props) => {
 
     useUser,
   } = props;
-  const sliceType = propsSliceType || SliceType.Multiplanar;
+  const sliceType =
+    SLICE_TYPE_MAP.get(propsSliceType) ?? SLICE_TYPE.MULTIPLANAR;
 
   // react useRef, useState, useSelector
   const glRef = useRef<HTMLCanvasElement>(null);
@@ -175,7 +175,7 @@ export default (props: Props) => {
       isOrientCubeVisible: false,
       crosshairWidth: 1,
       isRadiological: isRadiologistView,
-      sliceType: SLICE_TYPE_MAP[sliceType],
+      sliceType,
       isSagittalNoseLeft: false,
       volumeIsNearestInterpolation: true,
     });
@@ -198,7 +198,7 @@ export default (props: Props) => {
     if (!theNiivue) {
       return;
     }
-    theNiivue.sliceType = SLICE_TYPE_MAP[sliceType];
+    theNiivue.sliceType = sliceType;
   }, [theNiivue, sliceType]);
 
   useEffect(() => {
