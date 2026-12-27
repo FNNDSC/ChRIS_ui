@@ -1,4 +1,4 @@
-import { Niivue } from "@niivue/niivue";
+import { NiiVue } from "@niivue/niivue";
 import {
   Dropdown,
   DropdownItem,
@@ -8,8 +8,7 @@ import {
 } from "@patternfly/react-core";
 import React from "react";
 
-const _NIIVUE = new Niivue();
-const NIIVUE_COLORMAPS = _NIIVUE.colormaps();
+const NIIVUE_COLORMAPS = new NiiVue().colormaps;
 
 type ColormapDropdownProps = {
   selectedColormap: string;
