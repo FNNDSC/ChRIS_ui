@@ -1,18 +1,4 @@
-import type { SLICE_TYPE } from "@niivue/niivue";
-
-/**
- * Type emitted by Niivue.onLocationChange
- *
- * https://github.com/niivue/niivue/issues/860
- */
-export type CrosshairLocation = {
-  string: string;
-  axCorSag: SLICE_TYPE;
-  frac: Float32Array;
-  mm: Float32Array;
-  vox: Float32Array;
-  xy: [number, number];
-};
+export type { NiiVueLocation as CrosshairLocation } from "@niivue/niivue";
 
 export enum DisplayType {
   IMG4096 = "img-4096",
@@ -68,10 +54,6 @@ export enum SliceType {
   Sagittal = "sagittal",
   Multiplanar = "multiplanar",
 }
-
-export type SliceTypeMap = {
-  [key: string]: SLICE_TYPE;
-};
 
 // from Niivue
 // https://github.com/niivue/niivue/blob/main/packages/niivue/src/colortables.ts#L4

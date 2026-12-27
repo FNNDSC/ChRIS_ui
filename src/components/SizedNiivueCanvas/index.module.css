@@ -8,4 +8,6 @@
 /* workaround for https://github.com/niivue/niivue/issues/862 */
 .niivueContainer canvas {
   display: block;
+  width: 100%; /* NiiVue 1.0 does not size the canvas element */
+  height: 100%;
 }

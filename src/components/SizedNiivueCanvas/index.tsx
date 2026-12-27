@@ -3,7 +3,7 @@ import {
   type ThunkModuleToFunc,
   type UseThunk,
 } from "@chhsiao1981/use-thunk";
-import { Niivue, NVImageFromUrlOptions, SLICE_TYPE } from "@niivue/niivue";
+import { NiiVue, SLICE_TYPE } from "@niivue/niivue";
 import { useEffect, useRef, useState } from "react";
 import { getToken } from "../../api/api.ts";
 import * as DoUser from "../../reducers/user";
@@ -57,12 +57,11 @@ import styles from "./index.module.css";
  * the font `pt` size where `size=10` is about the same size as text size.
  */
 
-const SLICE_TYPE_MAP = {
-  [SliceType.Axial]: SLICE_TYPE.AXIAL,
-  [SliceType.Coronal]: SLICE_TYPE.CORONAL,
-  [SliceType.Sagittal]: SLICE_TYPE.SAGITTAL,
-  [SliceType.Multiplanar]: SLICE_TYPE.MULTIPLANAR,
-};
+const SLICE_TYPE_MAP = new Map<SliceType | undefined, number>([
+  [SliceType.Axial, SLICE_TYPE.AXIAL],
+  [SliceType.Coronal, SLICE_TYPE.CORONAL],
+  [SliceType.Sagittal, SLICE_TYPE.SAGITTAL],
+]);
 
 const _COLOR_MAP: { [key: string]: ColorMap } = {
   [DisplayColorMap.Freesurfer]: FreeSurferColorLUT,
@@ -82,6 +81,18 @@ const _COLOR_MAP: { [key: string]: ColorMap } = {
   [DisplayColorMap.Rainbow2]: Rainbow2,
   [DisplayColorMap.Rainbow3]: Rainbow3,
   [DisplayColorMap.Ratio]: Ratio,
+};
+
+const fetchAuthedFile = async (url: string): Promise<File> => {
+  const response = await fetch(url, {
+    headers: { Authorization: `Token ${getToken()}` },
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${url}`);
+  }
+  // NiiVue picks the reader from the file extension.
+  const name = new URL(url, window.location.href).pathname.split("/").pop();
+  return new File([await response.blob()], name || url);
 };
 
 type TDoUser = ThunkModuleToFunc<typeof DoUser>;
@@ -119,23 +130,34 @@ export default (props: Props) => {
 
     useUser,
   } = props;
-  const sliceType = propsSliceType || SliceType.Multiplanar;
+  const sliceType =
+    SLICE_TYPE_MAP.get(propsSliceType) ?? SLICE_TYPE.MULTIPLANAR;
 
   // react useRef, useState, useSelector
   const glRef = useRef<HTMLCanvasElement>(null);
-  const [theNiivue, setTheNiivue] = useState<Niivue | null>(null);
+  const [theNiivue, setTheNiivue] = useState<NiiVue | null>(null);
 
   const [[canvasWidth, canvasHeight], setCanvasDimensions] = useState([
     400, 400,
   ]);
 
-  const [volumeUrl, setVolumeUrl] = useState("");
+  // Compared by identity: reselecting a file must not revive its earlier load.
+  const currentLoad = useRef({ url: "" });
+  const destroyViewer = useRef<() => void>();
 
   const [classStateUser, _] = useUser;
   const user = getState(classStateUser) || DoUser.defaultState;
   const { isLoggedIn } = user;
 
   // useEffect
+  useEffect(
+    () => () => {
+      currentLoad.current = { url: "" }; // drop in-flight loads
+      destroyViewer.current?.();
+    },
+    [],
+  );
+
   useEffect(() => {
     if (isHide) {
       return;
@@ -147,23 +169,25 @@ export default (props: Props) => {
       return;
     }
 
-    // https://github.com/niivue/niivue/blob/main/packages/niivue/src/nvdocument.ts#L115
-    // type NVConfigOptions
-    const nv = new Niivue({
-      backColor: [0, 0, 0, 0],
-      isColorbar: true,
+    const nv = new NiiVue({
+      backgroundColor: [0, 0, 0, 1],
+      isColorbarVisible: true,
+      isOrientCubeVisible: false,
       crosshairWidth: 1,
-      isRadiologicalConvention: isRadiologistView,
-      sliceType: SLICE_TYPE_MAP[sliceType],
-      isNearestInterpolation: true,
+      isRadiological: isRadiologistView,
+      sliceType,
+      isSagittalNoseLeft: false,
+      volumeIsNearestInterpolation: true,
     });
-    nv.attachToCanvas(glRef.current);
-    nv.onLocationChange = (location) => {
-      console.info("SizedNiivueCanvas: location:", location);
-      if (onLocationChange) {
-        onLocationChange(location as CrosshairLocation);
-      }
+    const attached = nv.attachToCanvas(glRef.current);
+    // Destroying mid-attach would let the attach re-register its listeners.
+    destroyViewer.current = () => {
+      attached.finally(() => nv.destroy());
     };
+    nv.addEventListener("locationChange", ({ detail }) => {
+      console.info("SizedNiivueCanvas: location:", detail);
+      onLocationChange?.(detail);
+    });
     for (const key in _COLOR_MAP) {
       nv.addColormap(key, _COLOR_MAP[key]);
     }
@@ -174,7 +198,7 @@ export default (props: Props) => {
     if (!theNiivue) {
       return;
     }
-    theNiivue.setSliceType(SLICE_TYPE_MAP[sliceType]);
+    theNiivue.sliceType = sliceType;
   }, [theNiivue, sliceType]);
 
   useEffect(() => {
@@ -182,7 +206,7 @@ export default (props: Props) => {
       return;
     }
 
-    theNiivue.setRadiologicalConvention(isRadiologistView);
+    theNiivue.isRadiological = isRadiologistView;
   }, [theNiivue, isRadiologistView]);
 
   useEffect(() => {
@@ -198,27 +222,7 @@ export default (props: Props) => {
       return;
     }
 
-    theNiivue.volumes[0].setColormap(colormap);
-    theNiivue.volumes[0].cal_min = calMin;
-    theNiivue.volumes[0].cal_max = calMax;
-
-    console.info(
-      "SizedNiivueCanvas: to refreshLayers: colormap:",
-      colormap,
-      "calMax:",
-      calMax,
-      "volumes[0].cal_max:",
-      theNiivue.volumes[0].cal_max,
-      "calMin:",
-      calMin,
-      "volumes[0].cal_min:",
-      theNiivue.volumes[0].cal_min,
-      "volumes:",
-      theNiivue.volumes[0],
-    );
-
-    theNiivue.refreshLayers(theNiivue.volumes[0], 0);
-    theNiivue.refreshDrawing(true);
+    theNiivue.setVolume(0, { colormap, calMin, calMax });
   }, [theNiivue, calMin, calMax, colormap]);
 
   useEffect(() => {
@@ -233,51 +237,30 @@ export default (props: Props) => {
       return;
     }
 
-    if (urls[0] === volumeUrl) {
+    if (urls[0] === currentLoad.current.url) {
       return;
     }
 
-    // XXX TODO: multiple volumes (labelling)
-    const volumes = urls.map((url) =>
-      NVImageFromUrlOptions(
-        url, // url
-        undefined, // urlImageData
-        undefined, // name
-        colormap, // colormap
-        undefined, // opacity
-        calMin, // cal_min
-        calMax, // cal_max
-        undefined, // trustCalMinMax
-        undefined, // percentileFrac
-        true, // ignoreZeroVoxels
-        undefined, // useQFormNotSForm
-        undefined, // colormapNegative
-        undefined, // frame4D
-        undefined, // imageType
-        undefined, // cal_minNeg
-        undefined, // cal_maxNeg
-        true, // colorbarVisible
-        undefined, // alphaThreshold
-      ),
-    );
+    const load = { url: urls[0] };
+    currentLoad.current = load;
 
-    console.info("SizedNiivueCanvas: volumes:", volumes);
-
-    const token = getToken();
-    const authedVolumes = !isLoggedIn
-      ? volumes
-      : volumes.map((v) => {
-          return {
-            ...v,
-            headers: {
-              Authorization: `Token ${token}`,
-            },
-          };
-        });
-
-    setVolumeUrl(urls[0]);
     (async () => {
-      await theNiivue.loadVolumes(authedVolumes);
+      // NiiVue keeps the old scan until the new one loads, even if that fails.
+      await theNiivue.loadVolumes([]);
+      // XXX TODO: multiple volumes (labelling)
+      const volumes = await Promise.all(
+        urls.map(async (url) => ({
+          // NiiVue cannot send request headers, so fetch private files here.
+          url: isLoggedIn ? await fetchAuthedFile(url) : url,
+          colormap,
+          calMin,
+          calMax,
+        })),
+      );
+      if (currentLoad.current !== load) {
+        return;
+      }
+      await theNiivue.loadVolumes(volumes);
       console.info("after theNiivue.loadVolumes:", theNiivue.volumes.length);
     })();
   }, [theNiivue, urls, isLoggedIn, isHide]);

@@ -2,7 +2,7 @@ import { SLICE_TYPE } from "@niivue/niivue";
 import { Button } from "@patternfly/react-core";
 import type React from "react";
 
-const SLICE_NAMES: { [key: string]: [SLICE_TYPE, boolean] } = {
+const SLICE_NAMES: { [key: string]: [number, boolean] } = {
   Axial: [SLICE_TYPE.AXIAL, false],
   Coronal: [SLICE_TYPE.CORONAL, false],
   Sagittal: [SLICE_TYPE.SAGITTAL, false],
@@ -12,8 +12,8 @@ const SLICE_NAMES: { [key: string]: [SLICE_TYPE, boolean] } = {
 };
 
 type SliceTypeDropdownProps = {
-  selectedSliceType: [SLICE_TYPE, boolean];
-  onSelect: (sliceType: SLICE_TYPE, multiplanarForceRender: boolean) => void;
+  selectedSliceType: [number, boolean];
+  onSelect: (sliceType: number, multiplanarForceRender: boolean) => void;
   isBlock?: boolean;
 };
 
